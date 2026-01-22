@@ -1,2 +1,5 @@
 .venv/
 .env
+load_test_report.html
+stress_report.html
+__pycache__/
