@@ -130,6 +130,38 @@ class GenerateRequest(BaseModel):
         },
     )
 
+class StreamChunk(BaseModel):
+    """
+    Response model for streaming chunks (Server-Sent Events).
+    
+    Used by /api/v1/generate/stream to send tokens in real-time.
+    Each chunk contains either:
+    - delta: A piece of the generated text (token or word)
+    - finish_reason: Signal that generation is complete
+    
+    TEACHING NOTE: This follows the OpenAI/Anthropic SSE format.
+    Clients parse these JSON objects from SSE "data:" lines.
+    """
+    # The generated text chunk (token)
+    # Present during generation, None for the final message
+    delta: Optional[str] = None
+    
+    # Why generation stopped: "stop" (natural) or "length" (hit limit)
+    # Only present in the final chunk
+    finish_reason: Optional[str] = None
+    
+    model_config = ConfigDict(
+        populate_by_name=True,
+        json_schema_extra={
+            "examples": [
+                {"delta": "The"},
+                {"delta": " capital"},
+                {"delta": " of France is Paris."},
+                {"finish_reason": "stop"}
+            ]
+        },
+    )
+
 # ============================================================================
 # VALIDATION IN ACTION
 # ============================================================================

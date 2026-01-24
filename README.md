@@ -222,6 +222,107 @@ Clean up when done (frees memory).
 
 ---
 
+## 🌊 **NEW: Streaming vs Non-Streaming**
+
+This API now supports **TWO generation patterns** for educational comparison!
+
+### Pattern Comparison
+
+| Aspect | Standard `/generate` | Streaming `/generate/stream` |
+|--------|---------------------|------------------------------|
+| **Response** | Complete text at once | Tokens in real-time |
+| **First Token** | ⚠️ 2-3s (wait for all) | ✅ ~100ms |
+| **User Experience** | Loading spinner → Full text | Text types out word-by-word |
+| **Complexity** | ✅ Simple | ⚠️ Complex (SSE) |
+| **Best For** | APIs, batch processing | Interactive UIs, chatbots |
+
+### Try the Streaming Endpoint
+
+**POST** `/api/v1/generate/stream`
+
+Same request format as `/generate`, but returns Server-Sent Events (SSE):
+
+**Response Stream:**
+```
+data: {"delta": "The"}
+data: {"delta": " capital"}
+data: {"delta": " of"}
+data: {"delta": " France"}
+data: {"delta": " is"}
+data: {"delta": " Paris"}
+data: {"delta": "."}
+data: {"finish_reason": "stop"}
+data: [DONE]
+```
+
+💡 **Experience the Difference**: Streaming feels 20x faster due to immediate feedback!
+
+### Interactive Comparison Test
+
+Run the side-by-side comparison:
+
+```bash
+make compare
+```
+
+This launches an interactive test that demonstrates:
+- ✅ Real-time token streaming (like ChatGPT!)
+- ⏱️ Latency measurements (first token vs total time)
+- 📊 Performance comparison
+- 🎯 Multiple test scenarios
+
+**What You'll See:**
+```
+Standard:    [████████████] Complete! (2.5s)
+             "The capital of France is Paris."
+
+Streaming:   The| capital| of| France| is| Paris|.
+             First token: 0.1s | Total: 2.5s
+             
+Result: Streaming feels 25x faster!
+```
+
+### Architecture
+
+Both patterns share the same model but use different delivery mechanisms:
+
+```
+                    ┌─────────────────┐
+                    │   Model Server   │ (Singleton)
+                    └────────┬─────────┘
+                             │
+                ┌────────────┴────────────┐
+                │                         │
+        ┌───────▼───────┐         ┌──────▼────────┐
+        │ Standard Queue│         │Streaming Queue│
+        │   (generate)  │         │ (gen_stream)  │
+        └───────┬───────┘         └──────┬────────┘
+                │                         │
+                ▼                         ▼
+        Returns complete text      Returns iterator
+        {"answer": "..."}         SSE: data: {...}\n\n
+```
+
+### Code Exploration
+
+The codebase is organized for easy comparison:
+
+```
+app/core/
+├── standard/          # Traditional pattern
+│   ├── model.py       # generate() - blocks until complete
+│   ├── queue.py       # worker() - returns full text
+│   └── README.md      # Deep dive into standard pattern
+└── streaming/         # Modern SSE pattern
+    ├── model.py       # generate_stream() - returns iterator
+    ├── queue.py       # stream_worker() - passes iterator
+    └── README.md      # Deep dive into streaming pattern
+```
+
+📚 **Learn More**: Read [`app/core/README.md`](app/core/README.md) for detailed comparison!
+
+---
+
 ## 🧪 Testing & Load Analysis
 
 ### Run Stress Test

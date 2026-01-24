@@ -1,8 +1,8 @@
 import asyncio
-from app.core.model import model_server
+from app.core.standard.model import standard_model_wrapper
 
 """
-QUEUE-BASED ARCHITECTURE: The Heart of This API
+QUEUE-BASED ARCHITECTURE: The Heart of This API (STANDARD/NON-STREAMING VERSION)
 
 THE PROBLEM:
 - GPUs can only efficiently run ONE inference at a time
@@ -17,6 +17,13 @@ THE SOLUTION:
 QUEUE ALGORITHM CHOICE:
 We use FIFO (First-In-First-Out) - the simplest "fair" approach.
 Think: Coffee shop with ONE line, served in order of arrival.
+
+TEACHING NOTE: This is the STANDARD (non-streaming) version.
+The worker generates the COMPLETE response before returning anything to the client.
+
+COMPARISON WITH STREAMING:
+- Standard worker: generate() → wait for complete text → return all at once
+- Streaming worker: generate_stream() → return iterator → tokens flow in real-time
 
 ALTERNATIVES (for production systems):
 1. FIFO (our choice):
@@ -57,10 +64,27 @@ request_queue = asyncio.Queue()
 
 async def worker():
     """
-    Background task that processes generation requests ONE AT A TIME.
+    Background task that processes generation requests ONE AT A TIME (STANDARD VERSION).
     
     TEACHING NOTE: This is the "single cashier" that serves customers in order.
     It runs forever in the background, started during app startup.
+    
+    KEY CHARACTERISTIC: Returns COMPLETE responses only.
+    The client gets nothing until generation is fully done.
+    
+    FLOW:
+    1. Wait for next request (blocks if queue empty)
+    2. Extract: prompt, config, history, future
+    3. Call model.generate() → BLOCKS until complete
+    4. Set future result → Client wakes up with full response
+    5. Repeat forever
+    
+    COMPARISON WITH STREAMING WORKER:
+    - Standard: future.set_result(response_text)
+    - Streaming: future.set_result(streamer_iterator)
+    
+    The standard worker sends COMPLETE TEXT.
+    The streaming worker sends an ITERATOR that yields tokens.
     """
     while True:  # Infinite loop - runs until app shuts down
         # BLOCKING CALL: Wait for next request (sleeps if queue is empty)
@@ -70,10 +94,21 @@ async def worker():
         try:
             # THE CRITICAL SECTION: Only ONE request enters here at a time
             # This is where the GPU is used - no race conditions possible!
-            response = model_server.generate(prompt, config, history)
+            # 
+            # ⚠️ KEY DIFFERENCE FROM STREAMING:
+            # This call BLOCKS until generation is complete.
+            # For a 50-token response, this might take 2-3 seconds.
+            # During this time, the client sees NOTHING.
+            response = standard_model_wrapper.generate(prompt, config, history)
             
             # SUCCESS: Send result back to the waiting client
             # This "completes" the future, waking up the client's await
+            # 
+            # The client receives the COMPLETE response string:
+            # "The capital of France is Paris."
+            # 
+            # NOT like streaming where they'd receive:
+            # "The" → " capital" → " of" → " France" → " is" → " Paris" → "."
             future.set_result(response)
             
         except Exception as e:
@@ -94,12 +129,16 @@ def start_worker():
     - The worker runs independently, waiting for queue items
     - Non-blocking: The app continues while the worker waits
     
-    HOW IT CONNECTS TO CLIENTS:
+    HOW IT CONNECTS TO CLIENTS (STANDARD MODE):
     1. Client POST /generate → creates Future → adds to queue → awaits Future
-    2. Worker pulls from queue → generates → sets Future result
-    3. Client's await completes → returns response
+    2. Worker pulls from queue → generates COMPLETE response → sets Future result
+    3. Client's await completes → returns FULL response
     
     This is the "asyncio bridge" between FastAPI and the GPU!
+    
+    COMPARISON WITH STREAMING:
+    - Standard: Client gets response after generation completes
+    - Streaming: Client gets streamer immediately, then iterates for tokens
     
     LAB EXTENSION CHALLENGE:
     Try implementing a Priority Queue:
