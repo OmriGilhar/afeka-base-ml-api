@@ -3,7 +3,7 @@
 Welcome to the **Simple LLM API Lab**! This project is designed for teaching the fundamentals of building production-ready Machine Learning APIs. The codebase is heavily commented to help you understand each design decision.
 
 ## Introduction to LLM API basics
-- **API for LLMs**: Using API methods to serve predictions of next token/s
+- **API for LLMs**: Using [OpenAPI Standard](https://swagger.io/specification/) to serve predictions of next token/s
 - **Making API maintainable and efficient** - Resource limitations
 - **API in scale** - Sync vs Asyc
 - **API Framework** - Multiple Python frameworks for LLM API
