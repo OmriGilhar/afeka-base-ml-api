@@ -55,7 +55,7 @@ class ModelServer:
         # Trade-off: Tiny accuracy loss for huge speed gain
         self.model = AutoModelForCausalLM.from_pretrained(
             self.model_name,
-            torch_dtype=torch.bfloat16 if self.device != "cpu" else torch.float32
+            dtype=torch.bfloat16 if self.device != "cpu" else torch.float32
         ).to(self.device)
         print("✅ Model ready for inference (SHARED by standard & streaming).")
 
